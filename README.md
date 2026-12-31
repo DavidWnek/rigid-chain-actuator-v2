@@ -11,7 +11,7 @@ Built for a light globe drop: the column carries a round plate with four
 mounting holes, a worm gearbox holds it wherever the motor stops, and a box
 hides everything that moves.
 
-**[Open the designer in your browser](https://davidwnek.github.io/rigid-chain-actuator/)**
+**[Open the plate chain designer](https://davidwnek.github.io/rigid-chain-actuator-v2/)** · **[the printed chain designer](https://davidwnek.github.io/rigid-chain-actuator-v2/printed.html)**
 to set the sizes, watch it zip and spool, and download the STL files. Nothing
 to install.
 
@@ -22,9 +22,89 @@ to install.
 This has been checked in software only. Nothing has been printed or load
 tested yet, so treat the fits as starting points.
 
+## The large one: flat plates on threaded rod
+
+`platechain.scad` is a second model of the same machine, sized for a column
+about 3 x 3 inches (76 x 77 mm at the default sizes) and built the way a
+roller chain is. Nothing in the chain is a printed block. Every link is four
+flat plates, all the same outline, strung on M8 threaded rod and held with
+lock nuts. 608 skate bearings are the rollers: one in the middle of each rod
+for the sprocket and one at each end to run in the housing's tracks.
+
+![plate chain actuator, near side removed](preview/plate_assembly.png)
+
+![links zipping](preview/plate_zip.png) ![three links of each chain](preview/plate_links.png)
+
+Like the small one, this has been checked in software only. Nothing has been
+cut or load tested.
+
+**How it locks.** Each plate is a triangle: its own two rods, and a hook for
+the rod of the opposite chain half a pitch below. The hook's slot is an arc
+about the plate's own upper rod, so as a link straightens out of the sprocket
+the hook swings round the other chain's rod and holds it from both sides. A
+link can only let go by turning, and in the column it cannot turn. Rods,
+plates and hooks make a triangulated truss, which is what makes the column
+stiff. Chain B's plates are the same plate turned over.
+
+**What is on a rod.** From the middle outwards, the same on both sides: half
+the sprocket bearing, a washer, four lanes one plate wide, a washer, the guide
+bearing, a washer, a lock nut. Chain A's plates use the two inner lanes, with
+neighbouring links alternating between them, and chain B's the two outer
+lanes. The lanes a chain does not use carry a spacer sleeve, and that sleeve
+is what the other chain's hooks bear on. Do the nuts up until the stack has no
+slack, then back them off until the links swing freely.
+
+**The drive.** Each axle is a longer piece of the same rod, turning in a 608
+bearing in the plain side plate and another in the cover. On it are a hub,
+the sprocket, a second hub that passes out through the drive side plate, and
+a gear. Three lengths of M5 rod through gear, hubs and sprocket carry the
+torque. The two gears mesh and keep the sprockets in step; a pinion on the
+motor (NEMA 23 by default) drives one of them. This drive does not hold the
+column with the motor off: at the default sizes the reduction is 4.3:1 and one
+motor turn lifts 53 mm, so use a motor with a brake or a gearbox if the load
+must stay up.
+
+**The housing** is flat plates on M8 tie rods: two side plates, a cover, and
+between each side plate and the chain a stack of track layers with the path of
+the guide bearings cut right through. A track layer comes off the cutter as
+three pieces, and the tie rods locate each one.
+
+Use it like the other model: open `platechain.scad`, drag `extend`, and read
+the console for the column size, the parts list and any warnings. Then:
+
+```bash
+node tools/check_plate.mjs
+```
+
+```bash
+tools/export_plates.sh
+```
+
+The first sweeps the column through one pitch of travel and reports anything
+that collides (about a minute). The second writes a DXF outline of every flat
+part to `plates/dxf`, an STL of every part to `plates/stl`, and the parts list
+to `plates/parts.txt`. Both take `-D name=value` overrides. Neither needs
+OpenSCAD installed: without it they run the WebAssembly build in `web/vendor`
+under Node. `node tools/preview.mjs platechain.scad out.png -D 'part="assembly"'`
+draws a picture the same way.
+
+At the default sizes (20 links per chain, 562 mm of travel) the chain takes
+160 link plates, 42 rods 100 mm long, 126 bearings, 90 sleeves, 252 washers
+and 84 lock nuts. The sleeves, hubs, gears and pinion are the only parts that
+are not flat plate; print them, or buy 12 mm tube for the sleeves.
+
+Not designed yet for this model: somewhere for the stored chain to go (it
+runs straight out of both ends of the housing, 0.5 m each side at the default
+sizes with the column down), a worm drive that holds position, an enclosure,
+and feet.
+
+It has its own page in the browser: the [plate chain designer](https://davidwnek.github.io/rigid-chain-actuator-v2/)
+has the same settings, runs the column up and down, and makes the DXF and STL
+files.
+
 ## Use it in the browser
 
-The [designer](https://davidwnek.github.io/rigid-chain-actuator/) runs OpenSCAD
+The [printed chain designer](https://davidwnek.github.io/rigid-chain-actuator-v2/printed.html) runs OpenSCAD
 in the page. Change a setting and the model re-renders in a second or two. It
 opens with the column running up and down. **Zip point** and **Coil** move in
 close and slow it down so you can watch the links lock and the chain wind on,
@@ -288,11 +368,18 @@ and push the pinion onto its shaft. Both gears then sit on round stubs.
 | `zipchain.scad` | the model: parameters at the top, then the includes |
 | `lib/` | links, sprockets and gears, chain path, housing, worm gearbox, magazine, cap and top plate, enclosure, assembly |
 | `zipchain.json` | Customizer presets |
+| `platechain.scad`, `lib/pc_*.scad` | the large plate-built model |
+| `tools/check_plate.mjs` | collision sweep for the plate model (Node) |
+| `tools/export_plates.sh` | exports the plate model's DXF outlines, STLs and parts list to `plates/` |
+| `tools/scad.mjs`, `tools/preview.mjs` | run the vendored OpenSCAD from the command line, and draw a part to a PNG, with nothing installed but Node |
 | `tools/check_fit.py` | collision sweep (Python standard library + `openscad`) |
 | `tools/check_print.py` | slices each plate and reports anything that would need support (Python with `numpy` + `openscad`) |
 | `tools/test_check_print.py` | tests for the print check, on shapes with known answers |
 | `tools/export_stl.sh` | exports every printable part to `stl/` |
-| `index.html`, `web/` | the browser designer served by GitHub Pages |
+| `platechain.json` | Customizer presets for the plate model |
+| `index.html`, `web/plate.js` | the plate chain designer, the front page on GitHub Pages |
+| `printed.html`, `web/app.js` | the printed chain designer |
+| `web/viewer.js`, `web/scad-worker.js` | the 3D view and the OpenSCAD worker both pages share |
 | `web/vendor/openscad/` | the official OpenSCAD WebAssembly build (GPL, see its README) |
 
 The browser designer has no build step. To run it locally, serve this folder

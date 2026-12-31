@@ -1,0 +1,17 @@
+{
+    "fileFormatVersion": "1",
+    "parameterSets": {
+        "3 inch column, 1 m travel": {
+            "links_per_chain": "32"
+        },
+        "50 mm pitch, 92 x 69 mm column": {
+            "links_per_chain": "20",
+            "pitch": "50",
+            "chain_gap": "70",
+            "plate_t": "5"
+        },
+        "3 inch column, 8 tooth sprockets": {
+            "sprocket_teeth": "8"
+        }
+    }
+}
