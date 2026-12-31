@@ -1,5 +1,3 @@
-# generated: run tools/export_stl.sh, or use the Download buttons on the web page
-stl/
-.DS_Store
-__pycache__/
+# generated: run tools/export_plates.sh, or use the Download buttons on the web page
 plates/
+.DS_Store

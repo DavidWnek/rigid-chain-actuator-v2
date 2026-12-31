@@ -50,14 +50,14 @@ module assembly(e) {
     axles(e);
     for (sx = [-1, 1]) axle_hw(sx);
     color("#d9534f") pinion_placed(tau_P(e));
-    color("#b9b4aa") place_rails(false);
-    color("#d8d4cc") place_side_drive();
+    color("#d8d4cc") place_body(true);
+    color("#b9b4aa") place_cartridges(false);
+    color("#8d99a6") place_bars();
     color("#d8d4cc", cutaway ? 0.3 : 1) place_cover();
     if (!cutaway) {
-        color("#b9b4aa") place_rails(true);
-        color("#d8d4cc") place_side_plain();
+        color("#d8d4cc") place_body(false);
+        color("#b9b4aa") place_cartridges(true);
     }
-    tie_rods();
     motor_placed();
 }
 
@@ -91,13 +91,21 @@ module rod_stack() {
     }
 }
 
+// the printed housing parts for one end, laid out the way they print
+module housing_parts() {
+    color("#d8d4cc") body(true);
+    if (cart_on) color("#b9b4aa") translate([-12, 0, 0]) cartridge();
+    color("#8d99a6") for (i = [0:len(bars_left) - 1]) let (b = bars_left[i])
+        translate([b[0], plate_z0 - 14 - (b[2] > 0 ? 1 : 2) * (plate_z1 - top_z0 + 10), 0]) bar(b);
+}
+
 // ---- fit check -------------------------------------------------------------
 // Volume shared by parts that must never touch.  A clean design renders nothing.
 check_what = "all";     // all | ab | aa | sprocket | cap | housing
 module housing_solid() {
-    place_rails(true); place_rails(false);
-    place_side_plain(); place_side_drive(); place_cover();
-    tie_rods();
+    place_body(true); place_body(false); place_cover();
+    place_cartridges(true); place_cartridges(false);
+    place_bars();
 }
 module check_fit(e) {
     n = links_per_chain;
@@ -151,18 +159,20 @@ module web_part(name) {
     else if (name == "axle") axle_placed(1, 0);
     else if (name == "axle_hw") for (sx = [-1, 1]) axle_hw(sx);
     else if (name == "pinion") pinion_placed(0);
-    else if (name == "rails_far") place_rails(false);
-    else if (name == "rails_near") place_rails(true);
-    else if (name == "side_drive") place_side_drive();
-    else if (name == "side_plain") place_side_plain();
+    else if (name == "body_drive") place_body(true);
+    else if (name == "body_plain") place_body(false);
+    else if (name == "carts_far") place_cartridges(false);
+    else if (name == "carts_near") place_cartridges(true);
+    else if (name == "bars") place_bars();
     else if (name == "cover") place_cover();
-    else if (name == "ties") tie_rods();
     else if (name == "motor") motor_placed();
 }
 module web_meta() {
     echo(str("PC|dims|", [P, w, links_per_chain, ext_min, ext_max, Rp, N, wrap_len, key_rot(), gear_T, pinion_teeth,
                           motor_ang, CA[0], motor_pos[0], motor_pos[1], plate_x, plate_z0, plate_z1, cap_top + plate_t,
-                          side_a1, cover_a1 + motor_len, a_rod, top_size, rail_n, plates_n, rods_n]));
+                          side_a1, cover_a1 + motor_len, a_rod, top_size, plates_n, rods_n,
+                          // 25: the cartridges, and how many of each bar
+                          cart_on ? 1 : 0, Lst, Rc, cart_x1, cart_bar_n, screws_total]));
 }
 
 module pc_main() {
@@ -171,20 +181,17 @@ module pc_main() {
     else if (part == "zip_detail") zip_detail(ext);
     else if (part == "link_pair") link_pair();
     else if (part == "rod_stack") rod_stack();
+    else if (part == "housing_parts") housing_parts();
     else if (part == "check_fit") check_fit(ext);
     else if (part == "web") web_part(web_name);
     else if (part == "web_meta") web_meta();
-    // flat outlines, for cutting
+    // flat outlines, for cutting from sheet
     else if (part == "dxf_link") link_plate_2d();
     else if (part == "dxf_cap") cap_plate_2d();
     else if (part == "dxf_top") top_plate_2d();
     else if (part == "dxf_sprocket") sprocket_2d();
     else if (part == "dxf_gear") gear_plate_2d();
     else if (part == "dxf_bearing_cap") bearing_cap_2d();
-    else if (part == "dxf_side_plain") side_plain_2d();
-    else if (part == "dxf_rail") rail_2d();
-    else if (part == "dxf_side_drive") side_drive_2d();
-    else if (part == "dxf_cover") cover_2d();
     // the same, and the round parts, as solids for printing
     else if (part == "plate_link") linear_extrude(plate_t) link_plate_2d();
     else if (part == "plate_cap") linear_extrude(plate_t) cap_plate_2d();
@@ -193,10 +200,17 @@ module pc_main() {
     else if (part == "plate_gear") gear_plate();
     else if (part == "plate_pinion") pinion();
     else if (part == "plate_bearing_cap") linear_extrude(cap_t) bearing_cap_2d();
-    else if (part == "plate_side_plain") linear_extrude(side_t) side_plain_2d();
-    else if (part == "plate_rail") linear_extrude(rail_t) rail_2d();
-    else if (part == "plate_side_drive") linear_extrude(side_t) side_drive_2d();
-    else if (part == "plate_cover") linear_extrude(side_t) cover_2d();
+    else if (part == "plate_body_plain") mirror([1, 0, 0]) body(false);
+    else if (part == "plate_body_drive") body(true);
+    else if (part == "plate_cover") cover();
+    else if (part == "plate_cartridge") { if (cart_on) translate([cart_x1, 0, 0]) cartridge(); }
+    else if (part == "plate_cartridge_mirror") { if (cart_on) mirror([1, 0, 0]) translate([cart_x1, 0, 0]) cartridge(); }
+    else if (part == "plate_bar_body_top") bar(bar_named("body_top"));
+    else if (part == "plate_bar_body_floor") bar(bar_named("body_floor"));
+    else if (part == "plate_bar_seam_top") { if (cart_on) bar(bar_named("seam_top")); }
+    else if (part == "plate_bar_seam_floor") { if (cart_on) bar(bar_named("seam_floor")); }
+    else if (part == "plate_bar_cart_top") { if (cart_on) bar(bar_named("cart_top")); }
+    else if (part == "plate_bar_cart_floor") { if (cart_on) bar(bar_named("cart_floor")); }
     else if (part == "plate_sleeve") sleeve(2);
     else if (part == "plate_sleeve_short") sleeve(1);
     else if (part == "plate_hub_plain") hub_plain();

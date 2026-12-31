@@ -1,8 +1,8 @@
 // ============================================================================
-//  PLATE ZIP CHAIN ACTUATOR  -  the large one, built from flat plates
+//  PLATE ZIP CHAIN ACTUATOR  -  flat plates on threaded rod
 //
-//  The same machine as zipchain.scad, scaled up to a column about 3 x 3 inches
-//  and built the way a roller chain is: every link is four flat plates strung
+//  A zip chain (rigid chain) actuator with a column about 3 x 3 inches,
+//  built the way a roller chain is: every link is four flat plates strung
 //  on threaded rod, held with nuts.  Standard 608 skate bearings are the
 //  rollers: one in the middle of each rod for the sprocket, one at each end to
 //  run in the housing's tracks.
@@ -11,27 +11,30 @@
 //  the hook swings round the rod of the opposite chain half a pitch below, and
 //  holds it in a slot.  Chains, rods and hooks then make a pin jointed truss.
 //
-//  Every plate is a flat outline: cut it from sheet (parts "dxf_...") or print
-//  it lying down (parts "plate_...").
+//  The chain's plates, sprockets and gears are flat outlines: cut them from
+//  sheet (parts "dxf_...") or print them lying down (parts "plate_...").  The
+//  housing is printed, and goes together with short screws into heat-set
+//  threaded inserts.  A cartridge screwed to each end folds the stored chain
+//  back over itself.
 //
 //  HOW TO USE
 //    1. Open this file in OpenSCAD and show the Customizer.
 //    2. Leave "part" on "assembly" and drag "extend" to watch it zip.
 //    3. Set your sizes and read the console for the size of the column, the
 //       bill of materials and any warnings.
-//    4. Export the plates:  tools/export_plates.sh
+//    4. Export the parts:  tools/export_plates.sh
 //
 //  All dimensions are millimetres.
 // ============================================================================
 
 /* [View] */
 // What to show or export
-part = "assembly"; // [assembly, zip_detail, link_pair, rod_stack, check_fit, none, plate_link, plate_sleeve, plate_sleeve_short, plate_cap, plate_top, plate_sprocket, plate_hub_plain, plate_hub_drive, plate_axle_spacer, plate_gear, plate_pinion, plate_bearing_cap, plate_side_plain, plate_rail, plate_side_drive, plate_cover, dxf_link, dxf_cap, dxf_top, dxf_sprocket, dxf_gear, dxf_bearing_cap, dxf_side_plain, dxf_rail, dxf_side_drive, dxf_cover]
+part = "assembly"; // [assembly, zip_detail, link_pair, rod_stack, housing_parts, check_fit, none, plate_link, plate_sleeve, plate_sleeve_short, plate_cap, plate_top, plate_sprocket, plate_hub_plain, plate_hub_drive, plate_axle_spacer, plate_gear, plate_pinion, plate_bearing_cap, plate_body_plain, plate_body_drive, plate_cover, plate_cartridge, plate_cartridge_mirror, plate_bar_body_top, plate_bar_body_floor, plate_bar_seam_top, plate_bar_seam_floor, plate_bar_cart_top, plate_bar_cart_floor, dxf_link, dxf_cap, dxf_top, dxf_sprocket, dxf_gear, dxf_bearing_cap]
 // Column extension, 0 = fully down, 1 = fully up
 extend = 0.5; // [0:0.01:1]
 // Drive "extend" from the animation clock instead (View > Animate)
 animate = false;
-// Hide the near side plate and its rails so the chain path is visible
+// Hide the near half of the housing so the chain path is visible
 cutaway = true;
 
 /* [Travel] */
@@ -95,18 +98,34 @@ motor_angle = 60; // [-90:5:90]
 hub_bolt_d = 5; // [3:0.5:8]
 
 /* [Housing] */
-// Thickness of the three big plates (two sides and the cover)
+// Thickness of the wall behind the chain tracks, and of the cover
 side_t = 6; // [4:0.5:15]
-// Thickness of the track layers. The model stacks as many as the rod ends need, so 12 is one layer of 12 mm sheet or two of 6.
-rail_t = 12; // [4:0.5:25]
+// Width of the full-thickness rib each side of a track, and round the edge of each printed plate
+rib = 8; // [5:0.5:20]
 // How many pitches of zipped column the housing grips above the sprockets
 guide_pitches = 3; // [1.5:0.25:6]
-// Length of chain track on each side inside the housing
+// Length of chain track on each side inside the main body
 tail_len = 60; // [20:5:400]
-// Height of the solid base under the chain
+// Height of the base bars under the chain
 base_t = 22; // [16:1:60]
-// Tie rods through the housing (the same rod as the chain by default)
-tie_d = 8; // [5:0.5:12]
+
+/* [Chain cartridges] */
+// A cartridge screwed to each end of the body folds the stored chain back over itself. Off: the chains run straight out of both ends.
+cartridges = true;
+// Radius of the turn inside a cartridge
+cart_r = 30; // [24:1:80]
+
+/* [Screws and inserts] */
+// Screw that holds the housing together (4 = M4)
+screw_d = 4; // [3:0.5:6]
+// Length of those screws, under the head
+screw_len = 12; // [8:1:25]
+// Diameter of the pocket for the screw's head
+screw_head_d = 7.6; // [5:0.1:12]
+// Diameter of the hole a heat-set threaded insert is pressed into
+insert_d = 5.6; // [3.5:0.1:9]
+// Length of the insert
+insert_len = 8; // [4:0.5:14]
 
 /* [Top] */
 // Side of the square top plate

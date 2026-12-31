@@ -4,8 +4,7 @@
 // page reads its Customizer comments to build the controls, runs OpenSCAD
 // (WebAssembly) in workers to make one coloured mesh per part, and then moves
 // the copies itself so the column can be driven up and down without
-// re-rendering.  The page for the printed chain is app.js; the two share the
-// viewer and the worker.
+// re-rendering.
 
 import { Viewer, M } from './viewer.js';
 
@@ -112,13 +111,22 @@ class ScadPool {
 
 function makeKinematics(dims) {
   const [P, w, links, extMin, extMax, Rp, N, wrapLen, keyRot, gearT, pinionT, motorAng, cax, mx, mz,
-    plateX, plateZ0, plateZ1, capH, sideA1, frontY, aRod, topSize, railN, platesN, rodsN] = dims;
+    plateX, plateZ0, plateZ1, capH, sideA1, frontY, aRod, topSize, platesN, rodsN,
+    cartOn, Lst, Rc, cartX1, cartBarN, screwsTotal] = dims;
 
-  // rod path of chain A: up the column, a quarter turn of the sprocket, straight out along the floor
+  // rod path of chain A: up the column, a quarter turn of the sprocket, straight out along the
+  // floor, and in a cartridge round half a circle and back
+  const xTurn = cax - Lst;
   const pathA = (s) => {
     if (s >= 0) return [-w / 2, s];
     if (s >= -wrapLen) return [cax + Rp * Math.cos(s / Rp), Rp * Math.sin(s / Rp)];
-    return [cax + (s + wrapLen), -Rp];
+    const u = -s - wrapLen;
+    if (!cartOn || u <= Lst) return [cax - u, -Rp];
+    if (u <= Lst + Math.PI * Rc) {
+      const a = -Math.PI / 2 - (u - Lst) / Rc;
+      return [xTurn + Rc * Math.cos(a), -Rp + Rc + Rc * Math.sin(a)];
+    }
+    return [xTurn + (u - Lst - Math.PI * Rc), -Rp + 2 * Rc];
   };
   // the rod one pitch further down the chain
   const prevS = (s) => {
@@ -146,9 +154,9 @@ function makeKinematics(dims) {
 
   return {
     P, w, links, extMin, extMax, Rp, N, cax, mx, mz, plateX, plateZ0, plateZ1, capH, sideA1, frontY, aRod, topSize,
-    railN, platesN, rodsN,
-    // how far the stored chain reaches with the column down
-    tailX: Math.abs(pathA(chainS(extMin + P / 2)[links])[0]) + P,
+    platesN, rodsN, cartOn: cartOn > 0, cartBarN, screwsTotal,
+    // how far the machine, or the stored chain, reaches from the middle
+    endX: cartOn ? cartX1 : Math.max(plateX, Math.abs(pathA(chainS(extMin)[links])[0]) + P),
     pose(e) {
       const ssA = chainS(e), ssB = chainS(e + P / 2);
       const rodsA = ssA.map(pathA), rodsB = ssB.map(pathA);
@@ -170,7 +178,7 @@ const MIRROR_X = M.S(-1, 1, 1);
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const COLORS = {
   linkA: rgb('#e8b23a'), linkB: rgb('#3aa0c8'), cap: rgb('#8a63b8'), pinion: rgb('#d9534f'),
-  plate: rgb('#d8d4cc'), rail: rgb('#b9b4aa'),
+  plate: rgb('#d8d4cc'), cart: rgb('#b9b4aa'), bar: rgb('#8d99a6'),
 };
 
 // OpenSCAD's OFF export keeps the model's colours, one per face.  Split it
@@ -224,7 +232,8 @@ function parseOff(bytes) {
 // ---- the page ----------------------------------------------------------------
 
 const PART_NAMES = ['link0', 'link1', 'link2', 'link3', 'rodA', 'rodA_end', 'rodB', 'rodB_top', 'rodB_end', 'cap',
-  'axle', 'axle_hw', 'pinion', 'rails_far', 'rails_near', 'side_drive', 'side_plain', 'cover', 'ties', 'motor'];
+  'axle', 'axle_hw', 'pinion', 'body_drive', 'body_plain', 'carts_far', 'carts_near', 'bars', 'cover', 'motor'];
+const hasPart = (k, n) => (n.startsWith('carts_') ? k.cartOn : true);
 const VIEW_ONLY = new Set(['part', 'extend', 'animate', 'cutaway']);
 const MODEL = 'platechain.scad';
 
@@ -428,16 +437,17 @@ async function rebuild() {
     if (!meta.dims) throw new Error('OpenSCAD could not evaluate this design:\n' + metaRun.log.slice(-6).join('\n'));
     const kin = makeKinematics(meta.dims);
     let done = 0;
-    const parsed = await Promise.all(PART_NAMES.map(async (name) => {
+    const wanted = PART_NAMES.filter((n) => hasPart(kin, n));
+    const parsed = await Promise.all(wanted.map(async (name) => {
       const r = await pool.run([...base, '-D', 'part="web"', '-D', `web_name="${name}"`, '-o', '/out.off'], '/out.off', gen);
       if (gen !== state.generation) throw new Error('superseded');
-      setStatus(`Rendering parts ${++done} / ${PART_NAMES.length}`, true);
+      setStatus(`Rendering parts ${++done} / ${wanted.length}`, true);
       if (!r.data) throw new Error(`OpenSCAD could not make "${name}":\n` + r.log.filter((l) => /ERROR|WARNING/.test(l)).slice(-4).join('\n'));
       return [name, parseOff(r.data)];
     }));
     if (gen !== state.generation) return;
 
-    console.info(`plate chain: ${PART_NAMES.length} parts in ${Math.round(performance.now() - t0)} ms`);
+    console.info(`plate chain: ${wanted.length} parts in ${Math.round(performance.now() - t0)} ms`);
     for (const n of state.meshNames) viewer.setMesh(n, null);
     state.meshNames = [];
     state.parts = {};
@@ -475,8 +485,7 @@ async function rebuild() {
 function sceneBox() {
   const k = state.kin;
   if (!k) return [[-400, -80, -130], [400, 140, 700]];
-  const x = Math.max(k.plateX, k.tailX);
-  return [[-x, -k.sideA1, k.plateZ0], [x, k.frontY, k.extMax + k.capH]];
+  return [[-k.endX, -k.sideA1, k.plateZ0], [k.endX, k.frontY, k.extMax + k.capH]];
 }
 
 // keep the user's view unless the design changed size a lot
@@ -517,14 +526,14 @@ function drawScene() {
 
   const I = M.ident();
   add('axle_hw', I);
-  add('ties', I);
   add('motor', I);
-  add('rails_far', I, COLORS.rail);
-  add('side_drive', I, COLORS.plate);
+  add('body_drive', I, COLORS.plate);
+  add('carts_far', I, COLORS.cart);
+  add('bars', I, COLORS.bar);
   add('cover', I, COLORS.plate, state.cutaway ? 0.22 : 1);
   if (!state.cutaway) {
-    add('rails_near', I, COLORS.rail);
-    add('side_plain', I, COLORS.plate);
+    add('body_plain', I, COLORS.plate);
+    add('carts_near', I, COLORS.cart);
   }
   viewer.setItems(items);
 
@@ -554,14 +563,20 @@ function showReport(meta, k) {
 
 // ---- downloads ---------------------------------------------------------------
 
-// Flat parts come as DXF outlines to cut and as STL to print; round parts as STL only.
+// Flat parts come as DXF outlines to cut and as STL to print; the rest as STL only.
 function fileList(k) {
   const flat = [
     ['link', `link plate × ${k.platesN}`], ['cap', 'cap plate × 2'], ['top', 'top plate'],
     ['sprocket', 'sprocket × 2'], ['gear', 'gear × 2'], ['bearing_cap', 'bearing cap × 4'],
-    ['side_plain', 'plain side plate'], ['rail', `track layer × ${2 * k.railN}`],
-    ['side_drive', 'drive side plate'], ['cover', 'cover'],
   ];
+  const housing = [
+    ['body_plain', 'body, plain half'], ['body_drive', 'body, drive half'], ['cover', 'gear cover'],
+    ['bar_body_top', 'body top bar × 2'], ['bar_body_floor', 'body base bar × 2'],
+  ];
+  if (k.cartOn) housing.push(
+    ['cartridge', 'cartridge plate × 2'], ['cartridge_mirror', 'cartridge plate, mirrored × 2'],
+    ['bar_seam_top', 'seam top bar × 2'], ['bar_seam_floor', 'seam base bar × 2'],
+    ['bar_cart_top', `cartridge top bar × ${2 * k.cartBarN}`], ['bar_cart_floor', `cartridge base bar × ${2 * k.cartBarN}`]);
   const round = [
     ['sleeve', `spacer sleeve × ${2 * k.rodsN - 2}`], ['sleeve_short', 'short sleeve × 8'],
     ['hub_plain', 'hub, plain side × 2'], ['hub_drive', 'hub, drive side × 2'],
@@ -570,7 +585,7 @@ function fileList(k) {
   const item = (kind, ext) => ([part, text]) => ({ part: `${kind}_${part}`, text, file: `${part}.${ext}`, ext, dir: ext });
   return {
     cut: flat.map(item('dxf', 'dxf')),
-    print: [...round, ...flat].map(item('plate', 'stl')),
+    print: [...housing, ...round, ...flat].map(item('plate', 'stl')),
   };
 }
 
@@ -661,7 +676,7 @@ async function downloadAll() {
       return { name: `${f.dir}/${f.file}`, data };
     }));
     const notes = ['Plate zip chain actuator', `Made at ${location.href}`, '', `OpenSCAD settings: ${flagsText() || '(defaults)'}`, '',
-      'dxf/  flat outlines to cut from sheet', 'stl/  the same plates and the round parts, to print', '',
+      'dxf/  flat outlines to cut from sheet', 'stl/  the housing and the round parts to print, and the same flat parts as solids', '',
       ...$('#report').innerText.split('\n')].join('\n');
     entries.push({ name: 'parts.txt', data: new TextEncoder().encode(notes) });
     save(zipStore(entries), 'platechain-parts.zip', 'application/zip');
@@ -691,7 +706,7 @@ function look(what) {
     frame(true);
     return;
   }
-  // the near plate and its track layers are in the way of the close-up
+  // the near half of the housing is in the way of the close-up
   if (!state.cutaway) { state.cutaway = true; $('#cutaway').checked = true; }
   state.playRate = 0.12;
   viewer.cam.az = -84; viewer.cam.el = 5;

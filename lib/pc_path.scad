@@ -5,13 +5,17 @@
 //  Chain A is on the -X side; chain B is its mirror image, half a pitch higher.
 //  s is distance along chain A's rod path: 0 where the chain leaves the
 //  sprocket (the "sprocket line", Z = 0), positive up the column.  Below that
-//  it wraps a quarter of the sprocket and runs straight out along the floor.
+//  it wraps a quarter of the sprocket and runs straight out along the floor,
+//  then, with cartridges, turns up through half a circle and comes back.
 // ---------------------------------------------------------------------------
 
 function path_A(s) =
     s >= 0          ? [-w / 2, s]
   : s >= -wrap_len  ? CA + Rp * [cos(s / Rp * 180 / PI), sin(s / Rp * 180 / PI)]
-  :                   [CA[0] + (s + wrap_len), -Rp];
+  : let (u = -s - wrap_len)
+    (!cart_on || u <= Lst)  ? [CA[0] - u, -Rp]
+  : u <= Lst + PI * Rc      ? let (a = -90 - (u - Lst) / Rc * 180 / PI) [x_turn + Rc * cos(a), -Rp + Rc + Rc * sin(a)]
+  :                           [x_turn + (u - Lst - PI * Rc), -Rp + 2 * Rc];
 
 // path position of the rod one pitch further down the chain (bisection on chord length)
 function prev_s(s, lo = undef, hi = undef, n = 26) =
