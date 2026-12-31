@@ -73,17 +73,6 @@ rail_a0   = a_out + 0.6;                               // inner face of each hal
 rail_a1   = a_rod + 0.8;                               // floor of the track pocket
 side_a1   = rail_a1 + side_t;                          // outer face of each half
 block_t   = side_a1 - rail_a0;                         // thickness of a half where it is solid
-gear_gap  = 2;
-gear_a0   = side_a1 + gear_gap;                        // gear, face toward the housing
-cover_a0  = gear_a0 + gear_w + hub_bolt_d + 2.5;       // cover, inner face (room for the hub bolts' nuts)
-cover_a1  = cover_a0 + side_t;
-brg_plain = side_a1 - bearing_w;                       // axle bearing in the plain plate: its inner face (a, on -Y)
-brg_cover = cover_a1 - bearing_w;                      // axle bearing in the cover: its inner face
-hub_plain_len = brg_plain - sprocket_t / 2;            // sprocket to the plain bearing
-hub_drive_len = gear_a0 - sprocket_t / 2;              // sprocket to the gear
-axle_spacer   = brg_cover - (gear_a0 + gear_w);        // gear to the cover bearing
-axle_len  = 5 * ceil((side_a1 + cover_a1 + 2 * (washer_t + nut_h + 1)) / 5);
-hub_bolt_len = hub_plain_len - hub_cb_h + sprocket_t + hub_drive_len + gear_w;   // under the head to the far face of the gear
 
 // housing, in the plane of the chain (X, Z).  Z = 0 is the sprocket line.
 guide_h   = guide_pitches * P;
@@ -104,7 +93,6 @@ xb_in     = w / 2 + r_track + 4;               // the top bars stop this far fro
 grip      = screw_len - (insert_len - 2);
 screw_hole = screw_d + 0.5;
 seam_lap  = 44;                                // a seam bar reaches this far each side of a seam
-lap       = cart_on ? seam_lap : 0;
 
 cap_bc    = r_b + 6;                           // bearing cap screw circle
 cap_r     = cap_bc + 6;
@@ -145,30 +133,123 @@ x_turn    = CA[0] - Lst;
 cart_len  = cart_run + Rc + reach + 3 + rib;
 cart_x1   = plate_x + cart_len;                // far end of a cartridge from the middle
 
-// bars between the two halves: [x0, x1, z0, z1, screws at x, name], left-hand side
+// ---- splitting for the printer bed ------------------------------------------
+// Each side of the housing is one long wall, cut into a middle piece that
+// holds both axles and equal pieces out to each end.  A piece lies on the bed
+// with its height along one side, so the bed's other side limits its length.
+// A wall taller than the bed is also cut along its length, at z_s, in the
+// clear band between the chain's tracks and the top bars.  Straps on the
+// outside join the two.
+plate_h   = plate_z1 - plate_z0;
+bed_max   = max(bed_x, bed_y);
+split_h   = plate_h > bed_max;
+band_lo   = max(hub_r + 1.5 + rib, cart_on ? -Rp + 2 * Rc + r_track + rib : 0);
+band_h    = 12;                                // the wall is solid this far each side of the cut
+z_s       = (band_lo + top_z0) / 2;
+piece_h   = split_h ? z_s - plate_z0 : plate_h;                // height of the tallest piece
+max_len   = max(piece_h <= bed_y ? bed_x : 0, piece_h <= bed_x ? bed_y : 0);
+bed_len   = max_len > 0 ? max_len : bed_max;
+strap_t   = grip;
+strap_w   = 40;
+strap_h   = 2 * band_h + 10;
+
+// across the machine again, now that the straps are known
+gear_gap  = split_h ? strap_t + screw_d + 1.5 : 2;      // room for the straps and their screw heads
+gear_a0   = side_a1 + gear_gap;                        // gear, face toward the housing
+cover_a0  = gear_a0 + gear_w + hub_bolt_d + 2.5;       // cover, inner face (room for the hub bolts' nuts)
+cover_a1  = cover_a0 + side_t;
+brg_plain = side_a1 - bearing_w;                       // axle bearing in the plain plate: its inner face (a, on -Y)
+brg_cover = cover_a1 - bearing_w;                      // axle bearing in the cover: its inner face
+hub_plain_len = brg_plain - sprocket_t / 2;            // sprocket to the plain bearing
+hub_drive_len = gear_a0 - sprocket_t / 2;              // sprocket to the gear
+axle_spacer   = brg_cover - (gear_a0 + gear_w);        // gear to the cover bearing
+axle_len  = 5 * ceil((side_a1 + cover_a1 + 2 * (washer_t + nut_h + 1)) / 5);
+hub_bolt_len = hub_plain_len - hub_cb_h + sprocket_t + hub_drive_len + gear_w;   // under the head to the far face of the gear
+
+end_x     = cart_on ? cart_x1 : plate_x;       // end of the machine from the middle
+x_c_min   = -CA[0] + hub_r + 1.5 + rib + 2;    // the middle piece must reach past the axles
+split_body = 2 * end_x > bed_len;
+wing_min  = 60;                                // shortest end piece a seam bar can hold
+x_c       = split_body ? max(x_c_min, min(floor(bed_len / 2), end_x - wing_min)) : end_x;    // half width of the middle piece
+wing_len  = end_x - x_c;
+wing_n    = wing_len > 1 ? ceil(wing_len / bed_len) : 0;
+wing_piece = wing_n > 0 ? wing_len / wing_n : 0;
+seams     = [for (k = [0:1:wing_n - 1]) x_c + k * wing_piece];          // distance of each seam from the middle
+function piece_x(i) = i == 0 ? [-x_c, x_c] : [-(x_c + i * wing_piece), -(x_c + (i - 1) * wing_piece)];
+
+// ---- bars between the two walls ---------------------------------------------
+// [x0, x1, z0, z1, screws at x, key, has end cap inserts, foot at x or false], left-hand side.
+// A bar centred on every seam holds the two pieces of wall together; plain
+// bars fill the rest of the top and the base.
+bar_chunk = min(160, max(bed_x, bed_y));
 function spread(x0, x1, n) = [for (i = [0:n - 1]) x0 + 12 + i * (x1 - x0 - 24) / (n - 1)];
 function screws_n(x0, x1) = max(2, ceil((x1 - x0 - 24) / 90) + 1);
 function seam_xs(x) = [x - 32, x - 12, x + 12, x + 32];
-cart_bar_n   = cart_on ? ceil((cart_len - lap) / 160) : 0;
-cart_bar_len = cart_on ? (cart_len - lap) / cart_bar_n : 0;
-bars_left = concat(
-    [[-(plate_x - lap), -xb_in, top_z0, plate_z1, spread(-(plate_x - lap), -xb_in, 2), "body_top"],
-     [-(plate_x - lap), -1, plate_z0, floor_z, spread(-(plate_x - lap), -1, screws_n(-(plate_x - lap), -1)), "body_floor"]],
-    cart_on ? [[-plate_x - lap, -plate_x + lap, top_z0, plate_z1, seam_xs(-plate_x), "seam_top"],
-               [-plate_x - lap, -plate_x + lap, plate_z0, floor_z, seam_xs(-plate_x), "seam_floor"]] : [],
-    [for (i = [0:1:cart_bar_n - 1]) let (x0 = -cart_x1 + i * cart_bar_len, x1 = x0 + cart_bar_len)
-        each [[x0, x1, top_z0, plate_z1, spread(x0, x1, screws_n(x0, x1)), "cart_top"],
-              [x0, x1, plate_z0, floor_z, spread(x0, x1, screws_n(x0, x1)), "cart_floor"]]]);
-function bar_named(name) = [for (b = bars_left) if (b[5] == name) b][0];
+seam_tight = wing_piece - 2 * seam_lap < 40;   // no room for a plain bar between two seam bars
+function lap_out(k) = k < wing_n - 1 ? (seam_tight ? wing_piece / 2 : seam_lap)
+                                     : (wing_piece - seam_lap < 40 ? wing_piece : seam_lap);
+function lap_in(k, inner) = k > 0 ? (seam_tight ? wing_piece / 2 : seam_lap)
+                                  : (x_c - seam_lap - inner < 30 ? x_c - inner : seam_lap);
+function chunks(a, b) = let (n = ceil((b - a) / bar_chunk)) [for (i = [0:n - 1]) [a + i * (b - a) / n, a + (i + 1) * (b - a) / n]];
+function plain_bars(a, b) = b - a < 24 ? [] : [for (c = chunks(a, b)) [c[0], c[1], spread(c[0], c[1], screws_n(c[0], c[1]))]];
+// one row of bars from the end of the machine in to "inner" from the middle
+function bar_row(inner) = wing_n == 0 ? plain_bars(-end_x, -inner) : concat(
+    lap_out(wing_n - 1) < wing_piece ? plain_bars(-end_x, -(seams[wing_n - 1] + seam_lap)) : [],
+    [for (k = [wing_n - 1:-1:0]) each concat(
+        [[-(seams[k] + lap_out(k)), -(seams[k] - lap_in(k, inner)), seam_xs(-seams[k])]],
+        k > 0 && !seam_tight ? plain_bars(-(seams[k] - seam_lap), -(seams[k - 1] + seam_lap)) : [])],
+    lap_in(0, inner) == seam_lap ? plain_bars(-(x_c - seam_lap), -inner) : []);
+function bar_key(tag, b, cap, foot) = str(tag, round(10 * (b[1] - b[0])), [for (x = b[2]) round(10 * (x - b[0]))], cap ? "c" : "", is_num(foot) ? "f" : "");
+function with_extras(tag, row, z0, z1, feet) = [for (i = [0:len(row) - 1]) let (
+        b = row[i],
+        cap = cart_on && enclosure && i == 0,
+        foot = feet && (i == 0 || i == len(row) - 1) ? (i == 0 && cap ? b[2][1] : b[2][0]) : false)
+    [b[0], b[1], z0, z1, b[2], bar_key(tag, b, cap, foot), cap, foot]];
+bars_left = concat(with_extras("top", bar_row(xb_in), top_z0, plate_z1, false),
+                   with_extras("base", bar_row(1), plate_z0, floor_z, feet));
+bar_keys  = [for (b = bars_left) b[5]];
+bar_types = [for (i = [0:len(bars_left) - 1]) if (len([for (j = [0:1:i - 1]) if (bar_keys[j] == bar_keys[i]) 1]) == 0) i];
+function bar_count(i) = 2 * len([for (k = bar_keys) if (k == bar_keys[i]) 1]);
 bar_screws_n = 4 * len([for (b = bars_left) each b[4]]);       // both ends, both sides of the machine
 
-// the cover stands off the drive half on posts, clear of the gears
+// the base: feet across the machine, screwed up into the base bars
+foot_xs   = [for (b = bars_left) if (is_num(b[7])) b[7]];
+foot_t    = grip + 5;
+foot_w    = 30;
+foot_y    = (cover_a1 - side_a1) / 2;          // middle of the machine, front to back
+foot_sy   = 12;                                // its two screws are this far each side of the chain's middle
+// end caps close the ends of the cartridges
+cap_on    = cart_on && enclosure;
+end_t     = grip;
+end_sy    = 15;
+
+// the cover stands off the drive wall on posts, clear of the gears.  When it
+// is too long for the bed it is made as two halves that meet between the axles.
 post_h    = cover_a0 - side_a1;
 post_d    = screw_head_d + 5;
-bt = bar_named("body_top"); bf = bar_named("body_floor");
-post_left = [[(bt[4][0] + bt[4][1]) / 2, plate_z1 - rib], [(bf[4][0] + bf[4][1]) / 2, plate_z0 + rib]];
-post_pos  = concat([[0, plate_z1 - rib], [0, plate_z0 + rib]], post_left, [for (p = post_left) [-p[0], p[1]]]);
-screws_total = bar_screws_n + len(post_pos);
+gear_tip  = gear_m * (gear_T + 2) / 2;
+cover_z0  = max(plate_z0, -(gear_tip + post_d + rib));         // the cover stops below the gears
+cover_low = max(gear_tip + post_d + rib, motor_pos[1] + motor_face / 2 + post_d + rib);
+cover_z1  = plate_z1 - cover_z0 <= bed_max ? plate_z1 : min(plate_z1, cover_low);   // and, if it must, just above them
+cover_h   = cover_z1 - cover_z0;
+cover_len = max(cover_h <= bed_y ? bed_x : 0, cover_h <= bed_x ? bed_y : 0);
+cover_split = 2 * plate_x > cover_len;
+post_x    = min(x_c, plate_x) - 22;
+post_cx   = (w / 2 - r_track) / 2;
+post_pos  = concat(
+    [for (sx = [-1, 1]) each [[sx * post_x, cover_z1 - rib], [sx * post_x, cover_z0 + rib]]],
+    cover_split ? [for (sx = [-1, 1]) each [[sx * post_cx, cover_z1 - rib], [sx * 25, cover_z0 + rib]]]
+                : [[0, cover_z1 - rib], [0, cover_z0 + rib]]);
+guard_t   = 2.4;                               // wall round the gears
+
+// straps across the lengthwise cut: x of each on the left-hand end of a wall
+strap_xs  = !split_h ? [] : concat([-(xb_in + x_c) / 2],
+    [for (i = [1:1:wing_n]) each (wing_piece < 110 ? [(piece_x(i)[0] + piece_x(i)[1]) / 2]
+                                                  : [piece_x(i)[0] + 30, piece_x(i)[1] - 30])]);
+straps_n  = 4 * len(strap_xs);
+function strap_holes(x) = [for (sx = [-1, 1]) for (sz = [-1, 1]) [x + sx * 11, z_s + sz * (band_h - 5)]];
+foot_l    = min(foot_len, bed_max);
+screws_total = bar_screws_n + len(post_pos) + 4 * len(foot_xs) + (cap_on ? 8 : 0) + 4 * straps_n;
 
 // counts
 rods_n     = 2 * (links_per_chain + 1);
@@ -189,13 +270,20 @@ module pc_report() {
     echo(str("sprocket: ", N, " teeth, pitch radius ", r1(Rp), " mm, ", sprocket_t, " mm thick; axles ", r1(CD), " mm apart"));
     echo(str("axles: 2 rods M", rod_d, " x ", axle_len, " mm, 4 bearings, 4 bearing caps, 2 spacers ", sleeve_d, " x ", r1(axle_spacer), " mm; hubs ", r1(2 * hub_r), " mm across, ", r1(hub_plain_len), " and ", r1(hub_drive_len), " mm long; ", 2 * hub_n, " lengths of M", hub_bolt_d, " threaded rod x ", 5 * ceil((hub_bolt_len + hub_bolt_d) / 5), " mm, ", 4 * hub_n, " nuts"));
     echo(str("gears: 2 x ", gear_T, "T, module ", r2(gear_m), ", and a ", pinion_teeth, "T pinion; reduction ", r2(reduction), ":1; one motor turn lifts ", r1(travel_per_motor_rev), " mm"));
-    echo(str("housing: 2 printed halves ", ceil(2 * plate_x), " x ", ceil(plate_z1 - plate_z0), " mm, ", r1(block_t), " mm thick at the ribs and ", side_t, " mm between them; a cover on ", len(post_pos), " posts; ", ceil(side_a1 + cover_a1), " mm deep"));
+    echo(str("bed: ", bed_x, " x ", bed_y, " mm; the largest piece of wall is ", ceil(max(2 * x_c, wing_piece)), " x ", ceil(piece_h), " mm"));
+    echo(str("housing: 2 walls ", ceil(2 * end_x), " x ", ceil(plate_h), " mm, each printed as ", (split_h ? 2 : 1) * (1 + 2 * wing_n), (split_h ? 2 : 1) * (1 + 2 * wing_n) == 1 ? " piece (" : " pieces (a middle ", ceil(2 * x_c), " mm long", wing_n > 0 ? str(" and ", 2 * wing_n, " of ", ceil(wing_piece), " mm") : "", split_h ? str(", each cut in two ", round(z_s - plate_z0), " mm up and joined by ", straps_n, " straps") : "", "); ", r1(block_t), " mm thick at the ribs and ", side_t, " mm between them; ", ceil(side_a1 + cover_a1), " mm deep"));
+    echo(str("cover: ", cover_split ? "2 halves" : "1 piece", " on ", len(post_pos), " posts, with a wall round the gears"));
     if (cart_on)
-        echo(str("cartridges: 4 printed plates ", ceil(cart_len), " x ", ceil(plate_z1 - plate_z0), " mm (2 as drawn, 2 mirrored); each holds ", round(2 * cart_run - ret_gap + PI * Rc), " mm of chain; the machine is ", ceil(2 * cart_x1), " mm long"));
+        echo(str("cartridges: each end holds ", round(2 * cart_run - ret_gap + PI * Rc), " mm of chain, folded back over itself; the machine is ", ceil(2 * end_x + (cap_on ? 2 * end_t : 0)), " mm long"));
     else
         echo(str("stored chain: with the column down ", round(tail_run), " mm of each chain lies past its sprocket, ", round(max(0, tail_run - Rp - tail_len)), " mm of it outside the housing"));
-    echo(str("bars: ", len(bars_left) * 2, " printed bars ", r1(2 * rail_a0), " mm long hold the halves apart", cart_on ? ", and the four across the seams hold the cartridges on" : ""));
-    echo(str("screws: ", screws_total, " screws M", screw_d, " x ", screw_len, " and ", screws_total, " heat-set inserts M", screw_d, " x ", insert_len, " (", bar_screws_n, " in the bars, ", len(post_pos), " under the cover); 8 self tapping screws for the bearing caps"));
+    echo(str("bars: ", len(bars_left) * 2, " printed bars ", r1(2 * rail_a0), " mm long between the walls, in ", len(bar_types), " kinds; one centred on every seam joins the pieces of wall"));
+    echo(str("bar kinds: ", [for (k = [0:len(bar_types) - 1]) let (b = bars_left[bar_types[k]]) str(k + 1, " = ", b[2] > 0 ? "top " : "base ", round(b[1] - b[0]), " mm x ", bar_count(bar_types[k]))]));
+    if (feet)
+        echo(str("base: ", 2 * len(foot_xs), " feet ", foot_l, " x ", foot_w, " x ", foot_t, " mm across the machine, each with two holes for screwing it down"));
+    if (cap_on)
+        echo("enclosure: an end cap on each cartridge and the wall round the gears; the walls, bars and cover close the rest");
+    echo(str("screws: ", screws_total, " screws M", screw_d, " x ", screw_len, " and ", screws_total, " heat-set inserts M", screw_d, " x ", insert_len, " (", bar_screws_n, " in the bars, ", len(post_pos), " under the cover", feet ? str(", ", 4 * len(foot_xs), " in the feet") : "", cap_on ? ", 8 in the end caps" : "", split_h ? str(", ", 4 * straps_n, " in the straps") : "", "); 8 self tapping screws for the bearing caps"));
     echo(str("hook: needs about ", r1(hook_swing), " deg of link swing; links enter at ", r1(tilt_at_entry), " deg; ", r1(jaw_min), " mm of jaw behind the rod"));
     if (hook_swing > tilt_at_entry - 2)
         echo("WARNING: the hook is too long for this sprocket. Lower hook_rise or hook_t, or use fewer sprocket teeth.");
@@ -223,8 +311,24 @@ module pc_report() {
         echo("WARNING: the turn in the cartridges is too tight for this pitch. Raise cart_r.");
     if (cart_on && Rc < r_track + 4)
         echo("WARNING: no room for a wall between the two runs in the cartridges. Raise cart_r.");
-    if (plate_x - lap - xb_in < 30)
-        echo("WARNING: the top bars of the body are too short. Raise tail_len.");
+    if (max_len == 0)
+        echo(str("WARNING: even cut in two, the walls are ", ceil(piece_h), " mm high, more than either side of the bed. Lower guide_pitches or base_t, or set a larger bed."));
+    if (split_h && top_z0 - band_lo < 2 * band_h + 4)
+        echo("WARNING: no clear band to cut the walls along. Raise guide_pitches or set a larger bed.");
+    if (cover_len == 0)
+        echo(str("WARNING: the cover is ", ceil(cover_h), " mm high, more than either side of the bed."));
+    if (foot_l < foot_len)
+        echo(str("WARNING: the feet are shortened to ", foot_l, " mm to fit the bed."));
+    if (split_body && bed_len / 2 < x_c_min)
+        echo(str("WARNING: the middle piece of each wall cannot be shorter than ", ceil(2 * x_c_min), " mm, which is longer than the bed."));
+    if (cover_split && plate_x > cover_len && cover_len > 0)
+        echo("WARNING: half the cover is longer than the bed. Lower tail_len.");
+    if (wing_n > 0 && wing_piece < 40)
+        echo("WARNING: the end pieces of the walls are too short to join. Raise tail_len or turn the cartridges on.");
+    if (x_c - seam_lap < xb_in && wing_n > 0)
+        echo("WARNING: the first seam is too close to the column for its bar. Set a larger bed.");
+    if (cover_split && post_cx < post_d / 2 + 0.3)
+        echo("WARNING: no room between the two halves of the column track for the cover's middle posts. Raise chain_gap.");
     if (top_z0 < R_tip + 3)
         echo("WARNING: the top bars would touch the sprockets. Raise guide_pitches.");
     if (travel <= 0)

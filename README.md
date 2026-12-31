@@ -19,6 +19,8 @@ Nothing to install.
 
 ![the actuator with the near half of the housing removed](preview/plate_assembly.png)
 
+![the same, closed up, from the motor side](preview/plate_closed.png)
+
 ![links zipping](preview/plate_zip.png) ![three links of each chain](preview/plate_links.png)
 
 This has been checked in software only. Nothing has been cut, printed or load
@@ -61,34 +63,59 @@ The housing is printed, and everything in it goes together with one size of
 short screw (M4 x 12 by default) into heat-set threaded inserts. Nothing
 dovetails and there are no long through bolts.
 
-![a body half and a cartridge plate as they print](preview/plate_housing_parts.png)
+![the printed housing parts for one end, as they print](preview/plate_housing_parts.png)
 
-- **Two body halves.** Each is a 6 mm wall with ribs standing on it. The guide
+- **Two walls**, one each side of the chain, running the whole length of the
+  machine. A wall is 6 mm thick with ribs standing on it, and the guide
   bearings on the ends of the rods run in the pocket between the ribs. The
-  plain half holds one bearing of each axle; the hubs pass through the drive
-  half. They print outer face down, ribs up, with no support.
-- **Bars** between the halves set the space for the chain: two along the top
-  beside the column and two along the base. Each end of a bar has inserts.
-  The screws come in from outside through a deep counterbore, so a 12 mm screw
-  reaches through a 26 mm rib.
+  plain wall holds one bearing of each axle; the hubs pass through the drive
+  wall. Each wall is printed in pieces (see below), outer face down, ribs up,
+  with no support.
+- **Bars** between the walls set the space for the chain, along the top and
+  along the base. Each end of a bar has inserts. The screws come in from
+  outside through a deep counterbore, so a 12 mm screw reaches through a 26 mm
+  rib.
 - **The cover** carries the motor and the outer axle bearings. It stands on
-  six posts clear of the gears, and its screws go down the posts into inserts
-  in the drive half.
-- **A chain cartridge on each end.** Past the body the chain runs straight on,
-  turns up through half a circle and comes back above itself. The hooks face
-  outwards all the way round, so the two runs sit close and a cartridge is no
-  taller than the body. Each is two plates like the body halves, with their own
-  bars. The bars that cross the seam hold a cartridge on: four screws into the
-  body and four into the cartridge, at the top and at the base, on each side.
-  Set `cartridges = false` and the chains run straight out of both ends
-  instead.
+  posts clear of the gears, and its screws go down the posts into inserts in
+  the drive wall.
+- **Chain cartridges.** Past the sprockets each chain runs straight on, turns
+  up through half a circle and comes back above itself. The hooks face
+  outwards all the way round, so the two runs sit close and the cartridge is
+  no taller than the rest. Set `cartridges = false` and the chains run
+  straight out of both ends instead.
+- **The base** is four feet across the machine, screwed up into inserts in
+  the base bars, each with two holes for screwing it down. `foot_len` sets how
+  far they reach front to back.
+- **The enclosure** is what closes the remaining gaps: an end cap on each
+  cartridge and a wall round the gears on the cover. The walls, bars and cover
+  close the rest, so the only openings are the mouth the column comes out of
+  and the motor, which stays outside. `enclosure = false` leaves them off.
 
-To build it: press the inserts into the bar ends and into the six bosses on
-the outside of the drive half. Screw the bars to the drive half and its two
-cartridge plates. Lay the chains, sprockets and hubs in. Close it with the
-plain half and its cartridge plates. Then fit the gears, pinion and cover.
-The four seam screws on the drive side of each cartridge sit under the cover,
-so the cover comes off before a cartridge does.
+### Fitting your printer
+
+Set `bed_x` and `bed_y` to your bed. Any part longer than the bed is made in
+pieces:
+
+- Each wall is cut into a middle piece that holds both axles, and equal pieces
+  out to each end. A bar is centred on every cut, at the top and at the base,
+  with four screws into the piece on each side. That is the joint, and it is
+  also what holds the cartridges on.
+- If the walls are taller than the bed they are also cut along their length,
+  in the clear band between the chain tracks and the top bars, and joined by
+  small straps on the outside. The gears move out to make room for the straps,
+  so the axles get a little longer.
+- The cover is made as two halves when it is too long.
+- The feet are shortened to the bed if they have to be.
+
+The report says how many pieces each wall comes to and warns when something
+cannot be made to fit. The middle piece is the limit: it cannot be shorter
+than about 196 mm at the default sizes. At the default 256 x 256 mm bed each
+wall is five pieces, the largest 256 x 243 mm.
+
+To build it: press in the inserts. Screw the bars to the pieces of the drive
+wall. Lay the chains, sprockets and hubs in. Close it with the plain wall.
+Then fit the gears, pinion, cover, end caps and feet. The cover overlaps the
+first seam on the drive side, so it comes off before those bars do.
 
 ## Use it in OpenSCAD
 
@@ -106,25 +133,22 @@ tools/export_plates.sh
 The first sweeps the column through a pitch of travel twice, once where the
 links zip and once with the column down and the cartridges full, and reports
 anything that collides (about two minutes). The second writes a DXF outline of
-every flat part to `plates/dxf`, an STL of every part to `plates/stl`, and the
-parts list to `plates/parts.txt`. Both take `-D name=value` overrides. Neither
+every flat part to `plates/dxf`, an STL of every piece to `plates/stl`, and the
+parts list, with how many of each, to `plates/parts.txt`. Both take `-D name=value` overrides. Neither
 needs OpenSCAD installed: without it they run the WebAssembly build in
 `web/vendor` under Node. `node tools/preview.mjs platechain.scad out.png -D 'part="assembly"'`
 draws a picture the same way.
 
 ## What it takes (default sizes)
 
-20 links per chain, 562 mm of travel, 1009 mm long with both cartridges.
+20 links per chain, 562 mm of travel, 1021 mm long, for a 256 x 256 mm bed.
 
 | | |
 |---|---|
 | Chain | 160 link plates in 6 mm sheet, 42 rods M8 x 100, 126 bearings 608, 82 sleeves 12 x 12.4, 8 short sleeves, 252 washers, 84 lock nuts |
 | Cut from sheet (or print) | the link plates, 2 cap plates, the top plate, 2 sprockets, 2 gears, 4 bearing caps |
-| Print | 2 body halves 327 x 243 mm, 4 cartridge plates 341 x 243 mm, the cover, 16 bars, 4 hubs, 2 axle spacers, the pinion, and the sleeves unless you buy 12 mm tube |
-| Housing fasteners | 106 screws M4 x 12 and 106 heat-set inserts M4 x 8, 8 self tapping screws for the bearing caps |
-
-The body halves and cartridge plates need a bed about 350 mm long. A larger
-`tail_len` or more links makes them longer.
+| Print | 10 pieces of wall, 2 cover halves, 20 bars, 4 feet, 2 end caps, 4 hubs, 2 axle spacers, the pinion, and the sleeves unless you buy 12 mm tube |
+| Housing fasteners | 144 screws M4 x 12 and 144 heat-set inserts M4 x 8, 8 self tapping screws for the bearing caps |
 
 ## Things to know
 
@@ -137,8 +161,9 @@ The body halves and cartridge plates need a bed about 350 mm long. A larger
 - The hook jaw is cut off level with the bearings to keep the 3 inch outline.
   That leaves 5 mm behind the rod on the line of pull: fine in metal, marginal
   in printed plastic.
-- Not designed yet: a drive that holds position with the motor off, an
-  enclosure, and feet or a base to stand it on.
+- The enclosure closes the machine in; it is not a separate box round it, and
+  the motor is outside it.
+- Not designed yet: a drive that holds position with the motor off.
 
 ## What is in here
 

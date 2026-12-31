@@ -112,7 +112,8 @@ class ScadPool {
 function makeKinematics(dims) {
   const [P, w, links, extMin, extMax, Rp, N, wrapLen, keyRot, gearT, pinionT, motorAng, cax, mx, mz,
     plateX, plateZ0, plateZ1, capH, sideA1, frontY, aRod, topSize, platesN, rodsN,
-    cartOn, Lst, Rc, cartX1, cartBarN, screwsTotal] = dims;
+    cartOn, Lst, Rc, endX, wingN, screwsTotal,
+    coverSplit, feetN, capOn, footT, footY, footLen, splitH, strapsN, bars] = dims;
 
   // rod path of chain A: up the column, a quarter turn of the sprocket, straight out along the
   // floor, and in a cartridge round half a circle and back
@@ -154,9 +155,10 @@ function makeKinematics(dims) {
 
   return {
     P, w, links, extMin, extMax, Rp, N, cax, mx, mz, plateX, plateZ0, plateZ1, capH, sideA1, frontY, aRod, topSize,
-    platesN, rodsN, cartOn: cartOn > 0, cartBarN, screwsTotal,
+    platesN, rodsN, cartOn: cartOn > 0, wingN, screwsTotal,
+    coverSplit: coverSplit > 0, feetN, capOn: capOn > 0, footT, footY, footLen, splitH: splitH > 0, strapsN, bars,
     // how far the machine, or the stored chain, reaches from the middle
-    endX: cartOn ? cartX1 : Math.max(plateX, Math.abs(pathA(chainS(extMin)[links])[0]) + P),
+    endX: cartOn ? endX : Math.max(plateX, Math.abs(pathA(chainS(extMin)[links])[0]) + P),
     pose(e) {
       const ssA = chainS(e), ssB = chainS(e + P / 2);
       const rodsA = ssA.map(pathA), rodsB = ssB.map(pathA);
@@ -178,7 +180,7 @@ const MIRROR_X = M.S(-1, 1, 1);
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const COLORS = {
   linkA: rgb('#e8b23a'), linkB: rgb('#3aa0c8'), cap: rgb('#8a63b8'), pinion: rgb('#d9534f'),
-  plate: rgb('#d8d4cc'), cart: rgb('#b9b4aa'), bar: rgb('#8d99a6'),
+  plate: rgb('#d8d4cc'), bar: rgb('#8d99a6'),
 };
 
 // OpenSCAD's OFF export keeps the model's colours, one per face.  Split it
@@ -232,9 +234,9 @@ function parseOff(bytes) {
 // ---- the page ----------------------------------------------------------------
 
 const PART_NAMES = ['link0', 'link1', 'link2', 'link3', 'rodA', 'rodA_end', 'rodB', 'rodB_top', 'rodB_end', 'cap',
-  'axle', 'axle_hw', 'pinion', 'body_drive', 'body_plain', 'carts_far', 'carts_near', 'bars', 'cover', 'motor'];
-const hasPart = (k, n) => (n.startsWith('carts_') ? k.cartOn : true);
-const VIEW_ONLY = new Set(['part', 'extend', 'animate', 'cutaway']);
+  'axle', 'axle_hw', 'pinion', 'wall_far', 'wall_near', 'bars', 'base', 'cover', 'motor'];
+const hasPart = (k, n) => (n === 'base' ? k.feetN > 0 || k.capOn : true);
+const VIEW_ONLY = new Set(['part', 'which', 'extend', 'animate', 'cutaway']);
 const MODEL = 'platechain.scad';
 
 const state = {
@@ -485,7 +487,8 @@ async function rebuild() {
 function sceneBox() {
   const k = state.kin;
   if (!k) return [[-400, -80, -130], [400, 140, 700]];
-  return [[-k.endX, -k.sideA1, k.plateZ0], [k.endX, k.frontY, k.extMax + k.capH]];
+  const y = k.feetN > 0 ? k.footLen / 2 : 0;
+  return [[-k.endX, Math.min(-k.sideA1, k.footY - y), k.plateZ0 - k.footT], [k.endX, Math.max(k.frontY, k.footY + y), k.extMax + k.capH]];
 }
 
 // keep the user's view unless the design changed size a lot
@@ -527,14 +530,11 @@ function drawScene() {
   const I = M.ident();
   add('axle_hw', I);
   add('motor', I);
-  add('body_drive', I, COLORS.plate);
-  add('carts_far', I, COLORS.cart);
+  add('wall_far', I);
   add('bars', I, COLORS.bar);
+  add('base', I);
   add('cover', I, COLORS.plate, state.cutaway ? 0.22 : 1);
-  if (!state.cutaway) {
-    add('body_plain', I, COLORS.plate);
-    add('carts_near', I, COLORS.cart);
-  }
+  if (!state.cutaway) add('wall_near', I);
   viewer.setItems(items);
 
   $('#extend-read').textContent = `${Math.round(e - k.extMin)} mm`;
@@ -569,20 +569,32 @@ function fileList(k) {
     ['link', `link plate × ${k.platesN}`], ['cap', 'cap plate × 2'], ['top', 'top plate'],
     ['sprocket', 'sprocket × 2'], ['gear', 'gear × 2'], ['bearing_cap', 'bearing cap × 4'],
   ];
-  const housing = [
-    ['body_plain', 'body, plain half'], ['body_drive', 'body, drive half'], ['cover', 'gear cover'],
-    ['bar_body_top', 'body top bar × 2'], ['bar_body_floor', 'body base bar × 2'],
-  ];
-  if (k.cartOn) housing.push(
-    ['cartridge', 'cartridge plate × 2'], ['cartridge_mirror', 'cartridge plate, mirrored × 2'],
-    ['bar_seam_top', 'seam top bar × 2'], ['bar_seam_floor', 'seam base bar × 2'],
-    ['bar_cart_top', `cartridge top bar × ${2 * k.cartBarN}`], ['bar_cart_floor', `cartridge base bar × ${2 * k.cartBarN}`]);
+  // [part, what it is, file name if not the part's own, which one of a kind]
+  const lv = k.splitH ? [['', ', lower part'], ['_top', ', upper part']] : [['', '']];
+  const housing = [];
+  for (const [sfx, txt] of lv) {
+    housing.push([`body_plain${sfx}`, `wall, middle piece, plain side${txt}`], [`body_drive${sfx}`, `wall, middle piece, drive side${txt}`]);
+    for (let i = 1; i <= k.wingN; i++) {
+      housing.push([`wing${sfx}`, `wall, piece ${i} out${txt} × 2`, `wall_${i}${sfx}`, i],
+        [`wing_mirror${sfx}`, `wall, piece ${i} out, mirrored${txt} × 2`, `wall_${i}_mirror${sfx}`, i]);
+    }
+  }
+  if (k.coverSplit) housing.push(['cover', 'gear cover, left half', 'cover_left'], ['cover_right', 'gear cover, right half']);
+  else housing.push(['cover', 'gear cover']);
+  k.bars.forEach(([len, top, n], i) => housing.push(['bar', `${top ? 'top' : 'base'} bar ${len} mm × ${n}`, `bar_${i + 1}_${top ? 'top' : 'base'}_${len}`, i + 1]));
+  if (k.splitH) housing.push(['strap', `strap × ${k.strapsN}`]);
+  if (k.capOn) {
+    if (k.splitH) housing.push(['end_cap', 'end cap, lower part × 2'], ['end_cap_top', 'end cap, upper part × 2']);
+    else housing.push(['end_cap', 'end cap × 2']);
+  }
+  if (k.feetN > 0) housing.push(['foot', `foot × ${k.feetN}`]);
   const round = [
     ['sleeve', `spacer sleeve × ${2 * k.rodsN - 2}`], ['sleeve_short', 'short sleeve × 8'],
     ['hub_plain', 'hub, plain side × 2'], ['hub_drive', 'hub, drive side × 2'],
     ['axle_spacer', 'axle spacer × 2'], ['pinion', 'motor pinion'],
   ];
-  const item = (kind, ext) => ([part, text]) => ({ part: `${kind}_${part}`, text, file: `${part}.${ext}`, ext, dir: ext });
+  const item = (kind, ext) => ([part, text, file, which]) =>
+    ({ part: `${kind}_${part}`, text, file: `${file || part}.${ext}`, ext, dir: ext, extra: which ? ['-D', `which=${which}`] : [] });
   return {
     cut: flat.map(item('dxf', 'dxf')),
     print: [...housing, ...round, ...flat].map(item('plate', 'stl')),
@@ -592,7 +604,7 @@ function fileList(k) {
 async function renderPart(f) {
   const out = '/out.' + f.ext;
   const fmt = f.ext === 'stl' ? ['--export-format=binstl'] : [];
-  const r = await pool.run(['/zc/' + MODEL, '--backend=manifold', ...defineArgs(), '-D', `part="${f.part}"`, ...fmt, '-o', out], out);
+  const r = await pool.run(['/zc/' + MODEL, '--backend=manifold', ...defineArgs(), ...f.extra, '-D', `part="${f.part}"`, ...fmt, '-o', out], out);
   if (!r.data) throw new Error(`OpenSCAD could not make ${f.file}`);
   return r.data;
 }

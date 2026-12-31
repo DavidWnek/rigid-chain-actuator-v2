@@ -29,7 +29,9 @@
 
 /* [View] */
 // What to show or export
-part = "assembly"; // [assembly, zip_detail, link_pair, rod_stack, housing_parts, check_fit, none, plate_link, plate_sleeve, plate_sleeve_short, plate_cap, plate_top, plate_sprocket, plate_hub_plain, plate_hub_drive, plate_axle_spacer, plate_gear, plate_pinion, plate_bearing_cap, plate_body_plain, plate_body_drive, plate_cover, plate_cartridge, plate_cartridge_mirror, plate_bar_body_top, plate_bar_body_floor, plate_bar_seam_top, plate_bar_seam_floor, plate_bar_cart_top, plate_bar_cart_floor, dxf_link, dxf_cap, dxf_top, dxf_sprocket, dxf_gear, dxf_bearing_cap]
+part = "assembly"; // [assembly, zip_detail, link_pair, rod_stack, housing_parts, check_fit, none, plate_link, plate_sleeve, plate_sleeve_short, plate_cap, plate_top, plate_sprocket, plate_hub_plain, plate_hub_drive, plate_axle_spacer, plate_gear, plate_pinion, plate_bearing_cap, plate_body_plain, plate_body_drive, plate_body_plain_top, plate_body_drive_top, plate_wing, plate_wing_mirror, plate_wing_top, plate_wing_mirror_top, plate_cover, plate_cover_right, plate_bar, plate_end_cap, plate_end_cap_top, plate_strap, plate_foot, dxf_link, dxf_cap, dxf_top, dxf_sprocket, dxf_gear, dxf_bearing_cap]
+// Which one to export, for the parts that come in several kinds: plate_wing... and plate_bar
+which = 1; // [1:1:40]
 // Column extension, 0 = fully down, 1 = fully up
 extend = 0.5; // [0:0.01:1]
 // Drive "extend" from the animation clock instead (View > Animate)
@@ -114,6 +116,19 @@ base_t = 22; // [16:1:60]
 cartridges = true;
 // Radius of the turn inside a cartridge
 cart_r = 30; // [24:1:80]
+
+/* [Base and enclosure] */
+// Feet across the machine to stand it on
+feet = true;
+// Length of each foot, front to back
+foot_len = 240; // [120:10:500]
+// Close the machine in: an end cap on each cartridge and a wall round the gears
+enclosure = true;
+
+/* [Printer] */
+// Bed size. Any printed part longer than the bed is made in pieces that screw together.
+bed_x = 256; // [150:1:1000]
+bed_y = 256; // [150:1:1000]
 
 /* [Screws and inserts] */
 // Screw that holds the housing together (4 = M4)

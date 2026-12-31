@@ -50,14 +50,13 @@ module assembly(e) {
     axles(e);
     for (sx = [-1, 1]) axle_hw(sx);
     color("#d9534f") pinion_placed(tau_P(e));
-    color("#d8d4cc") place_body(true);
-    color("#b9b4aa") place_cartridges(false);
+    color("#d8d4cc") place_wall(true);
     color("#8d99a6") place_bars();
+    color("#5f6b78") place_feet();
+    color("#b9b4aa") place_end_caps();
     color("#d8d4cc", cutaway ? 0.3 : 1) place_cover();
-    if (!cutaway) {
-        color("#d8d4cc") place_body(false);
-        color("#b9b4aa") place_cartridges(true);
-    }
+    color("#5f6b78") place_straps(false);
+    if (!cutaway) { color("#d8d4cc") place_wall(false); color("#5f6b78") place_straps(true); }
     motor_placed();
 }
 
@@ -93,19 +92,23 @@ module rod_stack() {
 
 // the printed housing parts for one end, laid out the way they print
 module housing_parts() {
-    color("#d8d4cc") body(true);
-    if (cart_on) color("#b9b4aa") translate([-12, 0, 0]) cartridge();
-    color("#8d99a6") for (i = [0:len(bars_left) - 1]) let (b = bars_left[i])
-        translate([b[0], plate_z0 - 14 - (b[2] > 0 ? 1 : 2) * (plate_z1 - top_z0 + 10), 0]) bar(b);
+    for (i = [0:wing_n]) color(i % 2 ? "#b9b4aa" : "#d8d4cc") translate([-12 * i, 0, 0]) {
+        wall_piece(i, true, 0);
+        if (split_h) translate([0, 12, 0]) wall_piece(i, true, 1);
+    }
+    color("#8d99a6") for (k = [0:len(bar_types) - 1]) let (b = bars_left[bar_types[k]])
+        translate([-end_x + (k % 2) * (bar_chunk + 20), plate_z0 - 40 - floor(k / 2) * 34, 0]) bar(b);
+    color("#5f6b78") translate([x_c + 40, plate_z0 + foot_l / 2, 0]) foot();
+    if (cap_on) color("#b9b4aa") translate([x_c + 70 + side_a1, 0, 0]) end_cap();
+    color("#d8d4cc") translate([0, plate_h + 30, 0]) { cover(cover_split ? -1 : 0); if (cover_split) translate([12, 0, 0]) cover(1); }
 }
 
 // ---- fit check -------------------------------------------------------------
 // Volume shared by parts that must never touch.  A clean design renders nothing.
 check_what = "all";     // all | ab | aa | sprocket | cap | housing
 module housing_solid() {
-    place_body(true); place_body(false); place_cover();
-    place_cartridges(true); place_cartridges(false);
-    place_bars();
+    place_wall(true); place_wall(false); place_cover();
+    place_bars(); place_feet(); place_end_caps(); place_straps(true); place_straps(false);
 }
 module check_fit(e) {
     n = links_per_chain;
@@ -159,11 +162,10 @@ module web_part(name) {
     else if (name == "axle") axle_placed(1, 0);
     else if (name == "axle_hw") for (sx = [-1, 1]) axle_hw(sx);
     else if (name == "pinion") pinion_placed(0);
-    else if (name == "body_drive") place_body(true);
-    else if (name == "body_plain") place_body(false);
-    else if (name == "carts_far") place_cartridges(false);
-    else if (name == "carts_near") place_cartridges(true);
+    else if (name == "wall_far") { color("#d8d4cc") place_wall(true); color("#5f6b78") place_straps(false); }
+    else if (name == "wall_near") { color("#d8d4cc") place_wall(false); color("#5f6b78") place_straps(true); }
     else if (name == "bars") place_bars();
+    else if (name == "base") { color("#5f6b78") place_feet(); color("#b9b4aa") place_end_caps(); }
     else if (name == "cover") place_cover();
     else if (name == "motor") motor_placed();
 }
@@ -172,7 +174,11 @@ module web_meta() {
                           motor_ang, CA[0], motor_pos[0], motor_pos[1], plate_x, plate_z0, plate_z1, cap_top + plate_t,
                           side_a1, cover_a1 + motor_len, a_rod, top_size, plates_n, rods_n,
                           // 25: the cartridges, and how many of each bar
-                          cart_on ? 1 : 0, Lst, Rc, cart_x1, cart_bar_n, screws_total]));
+                          cart_on ? 1 : 0, Lst, Rc, end_x + (cap_on ? end_t : 0), wing_n, screws_total,
+                          // 31: the pieces things are printed in
+                          cover_split ? 1 : 0, feet ? 2 * len(foot_xs) : 0, cap_on ? 1 : 0, feet ? foot_t : 0, foot_y, foot_l, split_h ? 1 : 0, straps_n,
+                          [for (i = bar_types) [round(bars_left[i][1] - bars_left[i][0]), bars_left[i][2] > 0 ? 1 : 0, bar_count(i)]]]));
+    echo(str("PC|export| wings=", wing_n, " bars=", len(bar_types), " cover=", cover_split ? 2 : 1, " caps=", cap_on ? 1 : 0, " feet=", feet ? 1 : 0, " levels=", split_h ? 2 : 1, " |"));
 }
 
 module pc_main() {
@@ -200,17 +206,21 @@ module pc_main() {
     else if (part == "plate_gear") gear_plate();
     else if (part == "plate_pinion") pinion();
     else if (part == "plate_bearing_cap") linear_extrude(cap_t) bearing_cap_2d();
-    else if (part == "plate_body_plain") mirror([1, 0, 0]) body(false);
-    else if (part == "plate_body_drive") body(true);
-    else if (part == "plate_cover") cover();
-    else if (part == "plate_cartridge") { if (cart_on) translate([cart_x1, 0, 0]) cartridge(); }
-    else if (part == "plate_cartridge_mirror") { if (cart_on) mirror([1, 0, 0]) translate([cart_x1, 0, 0]) cartridge(); }
-    else if (part == "plate_bar_body_top") bar(bar_named("body_top"));
-    else if (part == "plate_bar_body_floor") bar(bar_named("body_floor"));
-    else if (part == "plate_bar_seam_top") { if (cart_on) bar(bar_named("seam_top")); }
-    else if (part == "plate_bar_seam_floor") { if (cart_on) bar(bar_named("seam_floor")); }
-    else if (part == "plate_bar_cart_top") { if (cart_on) bar(bar_named("cart_top")); }
-    else if (part == "plate_bar_cart_floor") { if (cart_on) bar(bar_named("cart_floor")); }
+    else if (part == "plate_body_plain") mirror([1, 0, 0]) wall_piece(0, false, 0);
+    else if (part == "plate_body_drive") wall_piece(0, true, 0);
+    else if (part == "plate_body_plain_top") { if (split_h) mirror([1, 0, 0]) wall_piece(0, false, 1); }
+    else if (part == "plate_body_drive_top") { if (split_h) wall_piece(0, true, 1); }
+    else if (part == "plate_wing") { if (which <= wing_n) translate([-piece_x(which)[0], 0, 0]) wall_piece(which, true, 0); }
+    else if (part == "plate_wing_mirror") { if (which <= wing_n) mirror([1, 0, 0]) translate([-piece_x(which)[0], 0, 0]) wall_piece(which, true, 0); }
+    else if (part == "plate_wing_top") { if (split_h && which <= wing_n) translate([-piece_x(which)[0], 0, 0]) wall_piece(which, true, 1); }
+    else if (part == "plate_wing_mirror_top") { if (split_h && which <= wing_n) mirror([1, 0, 0]) translate([-piece_x(which)[0], 0, 0]) wall_piece(which, true, 1); }
+    else if (part == "plate_cover") cover(cover_split ? -1 : 0);
+    else if (part == "plate_cover_right") { if (cover_split) cover(1); }
+    else if (part == "plate_bar") { if (which <= len(bar_types)) bar(bars_left[bar_types[which - 1]]); }
+    else if (part == "plate_end_cap") { if (cap_on) end_cap(split_h ? 0 : -1); }
+    else if (part == "plate_end_cap_top") { if (cap_on && split_h) end_cap(1); }
+    else if (part == "plate_strap") { if (split_h) strap(); }
+    else if (part == "plate_foot") { if (feet) foot(); }
     else if (part == "plate_sleeve") sleeve(2);
     else if (part == "plate_sleeve_short") sleeve(1);
     else if (part == "plate_hub_plain") hub_plain();
