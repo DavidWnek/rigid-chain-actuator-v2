@@ -7,6 +7,7 @@
 // re-rendering.
 
 import { Viewer, M } from './viewer.js';
+import { cleanDxf } from './dxf.js';
 
 const $ = (sel) => document.querySelector(sel);
 const here = (path) => new URL(path, import.meta.url);
@@ -606,6 +607,8 @@ async function renderPart(f) {
   const fmt = f.ext === 'stl' ? ['--export-format=binstl'] : [];
   const r = await pool.run(['/zc/' + MODEL, '--backend=manifold', ...defineArgs(), ...f.extra, '-D', `part="${f.part}"`, ...fmt, '-o', out], out);
   if (!r.data) throw new Error(`OpenSCAD could not make ${f.file}`);
+  // OpenSCAD's own DXF is one that cutting services refuse; hand over a plain R12 one
+  if (f.ext === 'dxf') return new TextEncoder().encode(cleanDxf(new TextDecoder().decode(r.data)));
   return r.data;
 }
 

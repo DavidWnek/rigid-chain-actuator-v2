@@ -133,7 +133,7 @@ tools/export_plates.sh
 The first sweeps the column through a pitch of travel twice, once where the
 links zip and once with the column down and the cartridges full, and reports
 anything that collides (about two minutes). The second writes a DXF outline of
-every flat part to `plates/dxf`, an STL of every piece to `plates/stl`, and the
+every flat part to `plates/dxf` (as plain R12 DXF, which cutting services accept), an STL of every piece to `plates/stl`, and the
 parts list, with how many of each, to `plates/parts.txt`. Both take `-D name=value` overrides. Neither
 needs OpenSCAD installed: without it they run the WebAssembly build in
 `web/vendor` under Node. `node tools/preview.mjs platechain.scad out.png -D 'part="assembly"'`

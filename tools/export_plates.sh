@@ -31,6 +31,10 @@ for p in $flat; do
     run -o "plates/dxf/$p.dxf" -D "part=\"dxf_$p\"" "$@" platechain.scad 2>&1 | grep -E "ERROR" || true
 done
 
+# OpenSCAD's DXF is one that cutting services refuse; rewrite each as a plain R12 drawing
+if command -v node >/dev/null 2>&1; then node tools/fix_dxf.mjs plates/dxf/*.dxf
+else echo "node not found: the DXF files are as OpenSCAD wrote them, which some cutting services reject" >&2; fi
+
 # the solids: "file part which" per line
 list=$(
     for p in $flat $round; do echo "$p $p 1"; done
